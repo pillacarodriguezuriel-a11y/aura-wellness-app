@@ -1,0 +1,273 @@
+@page "/history"
+@inject IFirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Mi Diario de Bienestar - Aura Wellness</PageTitle>
+
+<div class="page-container">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 pb-3 border-bottom border-white-10">
+        <div>
+            <h1 class="fw-extrabold mb-1">Mi Diario de Bienestar</h1>
+            <p class="text-secondary mb-0">Revisa tu historial de progreso, comidas y los sabios consejos de Aura.</p>
+        </div>
+        <button class="btn-premium btn-sm mt-3 mt-md-0" @onclick="NavigateToChat">
+            <i class="fa-solid fa-plus"></i> Registrar Nuevo Día
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="d-flex justify-content-center align-items-center" style="height: 300px;">
+            <div class="spinner-border text-gradient-primary" style="width: 3rem; height: 3rem;" role="status">
+                <span class="visually-hidden">Cargando diario...</span>
+            </div>
+        </div>
+    }
+    else if (_historyLogs == null || _historyLogs.Count == 0)
+    {
+        <!-- Estado vacío del diario -->
+        <div class="glass-panel text-center py-5 col-12 col-md-8 mx-auto mt-4">
+            <div class="mb-4 text-gradient-primary" style="font-size: 4rem;">
+                <i class="fa-solid fa-book-open"></i>
+            </div>
+            <h3>Tu diario está esperando...</h3>
+            <p class="text-secondary mb-4 col-lg-8 mx-auto">
+                Aún no tienes registros de bienestar en tu historial. Conversa con Aura hoy para registrar tu alimentación, sueño, ejercicio y obtener tu primera reflexión motivadora.
+            </p>
+            <button class="btn-premium" @onclick="NavigateToChat">
+                <i class="fa-solid fa-comments"></i> Iniciar Primera Conversación
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <!-- Lista de Días (Izquierda) -->
+            <div class="col-12 col-lg-5 mb-4 mb-lg-0">
+                <h5 class="mb-3 text-secondary">Registros Recientes</h5>
+                <div class="d-flex flex-column gap-3" style="max-height: calc(100vh - 15rem); overflow-y: auto; padding-right: 0.5rem;">
+                    @foreach (var log in _historyLogs)
+                    {
+                        var isSelected = _selectedLog != null && _selectedLog.Date == log.Date;
+                        <div class="glass-panel p-3 cursor-pointer transition-all @(isSelected ? "border-primary-glow" : "")" 
+                             style="cursor: pointer; border-radius: 16px;"
+                             @onclick="() => SelectLog(log)">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="fw-bold">@FormatLogDate(log.Date)</span>
+                                <span class="badge rounded-pill bg-dark text-secondary small border border-white-10">
+                                    @log.Diet.Summary.TotalCalories kcal
+                                </span>
+                            </div>
+                            
+                            <!-- Mini resumen con iconos -->
+                            <div class="d-flex gap-3 text-secondary small">
+                                <span><i class="fa-solid fa-dumbbell text-success"></i> @log.Exercise.Summary.TotalDuration min</span>
+                                <span><i class="fa-solid fa-droplet text-info"></i> @log.Hydration.TotalMl ml</span>
+                                <span><i class="fa-solid fa-moon text-purple"></i> @log.Sleep.Hours hrs</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Detalle del Día Seleccionado (Derecha) -->
+            <div class="col-12 col-lg-7">
+                @if (_selectedLog != null)
+                {
+                    <div class="glass-panel" style="border-radius: 24px; padding: 2rem;">
+                        <!-- Encabezado del Detalle -->
+                        <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom border-white-10">
+                            <div>
+                                <h3 class="fw-extrabold mb-1">Resumen del Día</h3>
+                                <p class="text-gradient-accent mb-0 fw-semibold">@FormatLogDate(_selectedLog.Date)</p>
+                            </div>
+                            <div class="badge bg-opacity-10 bg-info text-info p-2 border border-info border-opacity-20" style="border-radius: 8px;">
+                                <i class="fa-solid fa-clock-rotate-left"></i> Guardado
+                            </div>
+                        </div>
+
+                        <!-- Reflexión de Aura destacada -->
+                        <div class="mb-4 p-3 bg-dark bg-opacity-40 border border-white-10" style="border-radius: 16px; border-left: 4px solid var(--color-empathy) !important;">
+                            <h6 class="text-gradient-primary fw-bold mb-2"><i class="fa-solid fa-brain"></i> El consejo de Aura:</h6>
+                            <p class="mb-0 small" style="line-height: 1.5; font-style: italic;">
+                                "@_selectedLog.AiReflection"
+                            </p>
+                        </div>
+
+                        <!-- Desglose de Nutrición y Comidas -->
+                        <div class="mb-4">
+                            <h5 class="mb-3 text-secondary d-flex align-items-center gap-2">
+                                <i class="fa-solid fa-cookie-bite text-warning"></i> Alimentación
+                            </h5>
+                            @if (_selectedLog.Diet.Meals != null && _selectedLog.Diet.Meals.Count > 0)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-dark table-borderless bg-transparent mb-0 small">
+                                        <thead>
+                                            <tr class="text-muted border-bottom border-white-10">
+                                                <th>Hora</th>
+                                                <th>Alimento</th>
+                                                <th>Categoría</th>
+                                                <th class="text-end">Calorías</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var meal in _selectedLog.Diet.Meals)
+                                            {
+                                                <tr>
+                                                    <td class="text-muted">@(string.IsNullOrEmpty(meal.Time) ? "—" : meal.Time)</td>
+                                                    <td class="fw-semibold">@meal.Name</td>
+                                                    <td>
+                                                        <span class="badge @(meal.Type == "healthy" ? "bg-success" : "bg-danger") bg-opacity-20 text-@(meal.Type == "healthy" ? "success" : "danger") border border-@(meal.Type == "healthy" ? "success" : "danger") border-opacity-25 py-1 px-2">
+                                                            @(meal.Type == "healthy" ? "Saludable" : "Cheat Meal")
+                                                        </span>
+                                                    </td>
+                                                    <td class="text-end fw-bold">@meal.Calories kcal</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-0">No se registraron comidas en este día.</p>
+                            }
+                        </div>
+
+                        <!-- Grid de Ejercicio, Hidratación y Sueño -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-4">
+                                <div class="p-3 bg-dark bg-opacity-30 border border-white-10" style="border-radius: 16px;">
+                                    <div class="text-muted small mb-1"><i class="fa-solid fa-dumbbell text-success"></i> Ejercicio</div>
+                                    <h4 class="fw-bold mb-0">@_selectedLog.Exercise.Summary.TotalDuration min</h4>
+                                    <span class="text-muted small">@_selectedLog.Exercise.Summary.SessionsCount sesiones</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-3 bg-dark bg-opacity-30 border border-white-10" style="border-radius: 16px;">
+                                    <div class="text-muted small mb-1"><i class="fa-solid fa-droplet text-info"></i> Hidratación</div>
+                                    <h4 class="fw-bold mb-0">@_selectedLog.Hydration.TotalMl ml</h4>
+                                    <span class="text-muted small">Agua consumida</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="p-3 bg-dark bg-opacity-30 border border-white-10" style="border-radius: 16px;">
+                                    <div class="text-muted small mb-1"><i class="fa-solid fa-moon text-purple"></i> Sueño</div>
+                                    <h4 class="fw-bold mb-0">@_selectedLog.Sleep.Hours hrs</h4>
+                                    <span class="text-muted small">Calidad: @MapSleepQuality(_selectedLog.Sleep.Quality)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Estrés y Notas adicionales -->
+                        <div>
+                            <h5 class="mb-2 text-secondary d-flex align-items-center gap-2">
+                                <i class="fa-solid fa-face-smile text-info"></i> Estrés e impresiones
+                            </h5>
+                            <div class="p-3 bg-dark bg-opacity-30 border border-white-10" style="border-radius: 16px;">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <span class="fw-bold text-gradient-accent fs-5">
+                                        @(_selectedLog.Stress.Level.HasValue ? _selectedLog.Stress.Level.Value.ToString() : "—")
+                                    </span>
+                                    <span class="text-muted small">/ 10</span>
+                                </div>
+                                <p class="mb-0 small text-secondary">
+                                    @(string.IsNullOrEmpty(_selectedLog.Stress.Notes) ? "Sin comentarios de estrés adicionales registrados." : _selectedLog.Stress.Notes)
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="glass-panel text-center py-5 d-flex flex-column justify-content-center align-items-center h-100" style="min-height: 300px;">
+                        <i class="fa-regular fa-hand-pointer text-muted mb-3" style="font-size: 3rem;"></i>
+                        <p class="text-secondary">Selecciona un día del historial para ver el desglose completo de tus hábitos.</p>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<DailyLog> _historyLogs = new();
+    private DailyLog? _selectedLog;
+    private bool _isLoading = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (FirebaseService.CurrentUser == null)
+            {
+                NavigationManager.NavigateTo("login");
+                return;
+            }
+
+            await LoadHistory();
+        }
+    }
+
+    private async Task LoadHistory()
+    {
+        _isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            // Consultar Firestore
+            _historyLogs = await FirebaseService.GetLogsHistoryAsync();
+            
+            if (_historyLogs != null && _historyLogs.Count > 0)
+            {
+                // Seleccionar por defecto el registro más reciente
+                _selectedLog = _historyLogs[0];
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al cargar historial: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SelectLog(DailyLog log)
+    {
+        _selectedLog = log;
+        StateHasChanged();
+    }
+
+    private void NavigateToChat()
+    {
+        NavigationManager.NavigateTo("chat");
+    }
+
+    private string FormatLogDate(string dateStr)
+    {
+        if (DateTime.TryParse(dateStr, out var parsedDate))
+        {
+            // Devuelve ej: "Lunes, 25 de Mayo"
+            var culture = new System.Globalization.CultureInfo("es-ES");
+            return parsedDate.ToString("dddd, d 'de' MMMM", culture);
+        }
+        return dateStr;
+    }
+
+    private string MapSleepQuality(string quality)
+    {
+        switch (quality?.ToLower())
+        {
+            case "poor": return "Mala";
+            case "fair": return "Aceptable";
+            case "good": return "Buena";
+            case "excellent": return "Excelente";
+            default: return "No registrado";
+        }
+    }
+}

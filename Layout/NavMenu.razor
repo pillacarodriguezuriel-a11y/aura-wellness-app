@@ -1,0 +1,71 @@
+@inject IFirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+
+<div class="nav-sidebar-container glass-panel">
+    <!-- Branding / Logo -->
+    <div class="nav-branding">
+        <div class="nav-logo">
+            <i class="fa-solid fa-heart-pulse"></i>
+        </div>
+        <div class="nav-title">
+            <h3>Aura</h3>
+            <span>Wellness</span>
+        </div>
+    </div>
+
+    <!-- Menú de Enlaces -->
+    <nav class="nav-menu-links">
+        <NavLink class="nav-link-item" href="" Match="NavLinkMatch.All">
+            <i class="fa-solid fa-chart-pie"></i>
+            <span>Dashboard</span>
+        </NavLink>
+        <NavLink class="nav-link-item" href="chat">
+            <i class="fa-solid fa-comment-medical"></i>
+            <span>Compañero IA</span>
+        </NavLink>
+        <NavLink class="nav-link-item" href="history">
+            <i class="fa-solid fa-calendar-alt"></i>
+            <span>Diario Histórico</span>
+        </NavLink>
+        <NavLink class="nav-link-item" href="library">
+            <i class="fa-solid fa-book-medical"></i>
+            <span>Biblioteca</span>
+        </NavLink>
+    </nav>
+
+    <!-- Perfil del Usuario / Cierre de Sesión -->
+    @if (FirebaseService.CurrentUser != null)
+    {
+        <div class="nav-user-profile">
+            <div class="user-avatar">
+                @if (!string.IsNullOrEmpty(FirebaseService.CurrentUser.PhotoUrl))
+                {
+                    <img src="@FirebaseService.CurrentUser.PhotoUrl" alt="Avatar" />
+                }
+                else
+                {
+                    <div class="avatar-fallback">
+                        @FirebaseService.CurrentUser.DisplayName.Substring(0, 1).ToUpper()
+                    </div>
+                }
+            </div>
+            <div class="user-info">
+                <p class="user-name">@FirebaseService.CurrentUser.DisplayName</p>
+                <button class="btn-logout" @onclick="HandleLogout" title="Cerrar sesión">
+                    <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private async Task HandleLogout()
+    {
+        var success = await FirebaseService.LogoutAsync();
+        if (success)
+        {
+            NavigationManager.NavigateTo("login");
+        }
+    }
+}

@@ -1,0 +1,170 @@
+@page "/login"
+@inject IFirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Iniciar Sesión - Aura Wellness</PageTitle>
+
+<div class="container d-flex justify-content-center align-items-center" style="min-height: 100vh; padding: 2rem 0;">
+    <!-- Orbes de fondo animados locales por si acaso -->
+    <div class="glow-bg-orb orb-purple"></div>
+    <div class="glow-bg-orb orb-blue"></div>
+
+    <div class="glass-panel col-12 col-sm-10 col-md-8 col-lg-5" style="max-width: 480px; padding: 2.5rem 2rem;">
+        <!-- Cabecera de la Tarjeta -->
+        <div class="text-center mb-4">
+            <div class="nav-logo mx-auto mb-3" style="width: 60px; height: 60px; font-size: 1.75rem;">
+                <i class="fa-solid fa-heart-pulse"></i>
+            </div>
+            <h2 class="fw-bold mb-1">Aura Wellness</h2>
+            <p class="text-secondary small">
+                @(_isRegisterMode ? "Crea tu cuenta de bienestar" : "Bienvenido de vuelta, compañero")
+            </p>
+        </div>
+
+        <!-- Formulario -->
+        <EditForm Model="@_formModel" OnValidSubmit="HandleSubmit">
+            <DataAnnotationsValidator />
+
+            @if (_isRegisterMode)
+            {
+                <!-- Nombre completo (Solo en Registro) -->
+                <div class="mb-3">
+                    <label class="form-label text-secondary small">Nombre Completo</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-transparent border-0 text-muted ps-0 pe-2">
+                            <i class="fa-regular fa-user"></i>
+                        </span>
+                        <input type="text" class="form-control form-control-modern" @bind-value="_formModel.DisplayName" placeholder="Tu nombre" required />
+                    </div>
+                </div>
+            }
+
+            <!-- Correo electrónico -->
+            <div class="mb-3">
+                <label class="form-label text-secondary small">Correo Electrónico</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent border-0 text-muted ps-0 pe-2">
+                        <i class="fa-regular fa-envelope"></i>
+                    </span>
+                    <input type="email" class="form-control form-control-modern" @bind-value="_formModel.Email" placeholder="nombre@correo.com" required />
+                </div>
+            </div>
+
+            <!-- Contraseña -->
+            <div class="mb-4">
+                <label class="form-label text-secondary small">Contraseña</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent border-0 text-muted ps-0 pe-2">
+                        <i class="fa-solid fa-lock"></i>
+                    </span>
+                    <input type="password" class="form-control form-control-modern" @bind-value="_formModel.Password" placeholder="••••••••" required />
+                </div>
+            </div>
+
+            <!-- Mensajes de Estado o Error -->
+            @if (!string.IsNullOrEmpty(_statusMessage))
+            {
+                <div class="alert alert-danger py-2 small mb-3 text-center">@_statusMessage</div>
+            }
+
+            <!-- Botón de Envío -->
+            <button type="submit" class="btn-premium w-100 mb-3" disabled="@_isLoading">
+                @if (_isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    <span>Procesando...</span>
+                }
+                else
+                {
+                    <span>@(_isRegisterMode ? "Crear Cuenta" : "Iniciar Sesión")</span>
+                }
+            </button>
+        </EditForm>
+
+        <!-- Alternar entre Login y Registro -->
+        <div class="text-center mt-3">
+            <span class="text-secondary small">
+                @(_isRegisterMode ? "¿Ya tienes una cuenta?" : "¿Aún no tienes cuenta?")
+            </span>
+            <button class="btn-link text-gradient-accent border-0 bg-transparent p-0 ms-1 fw-semibold small" @onclick="ToggleMode">
+                @(_isRegisterMode ? "Inicia Sesión" : "Regístrate gratis")
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private FormModel _formModel = new();
+    private bool _isRegisterMode = false;
+    private bool _isLoading = false;
+    private string _statusMessage = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        // Si ya está autenticado, no hay por qué estar aquí
+        if (FirebaseService.CurrentUser != null)
+        {
+            NavigationManager.NavigateTo("");
+        }
+    }
+
+    private void ToggleMode()
+    {
+        _isRegisterMode = !_isRegisterMode;
+        _statusMessage = string.Empty;
+        _formModel = new();
+    }
+
+    private async Task HandleSubmit()
+    {
+        _statusMessage = string.Empty;
+        _isLoading = true;
+
+        try
+        {
+            AuthResponse response;
+
+            if (_isRegisterMode)
+            {
+                if (string.IsNullOrWhiteSpace(_formModel.DisplayName))
+                {
+                    _statusMessage = "Por favor, ingresa tu nombre completo.";
+                    _isLoading = false;
+                    return;
+                }
+
+                response = await FirebaseService.RegisterAsync(_formModel.Email, _formModel.Password, _formModel.DisplayName);
+            }
+            else
+            {
+                response = await FirebaseService.LoginAsync(_formModel.Email, _formModel.Password);
+            }
+
+            if (response.Success)
+            {
+                // Redirigir al dashboard principal.
+                // MainLayout detecta el cambio de sesión automáticamente
+                NavigationManager.NavigateTo("");
+            }
+            else
+            {
+                _statusMessage = response.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            _statusMessage = $"Error del sistema: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    public class FormModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,137 @@
+@inherits LayoutComponentBase
+@inject IFirebaseService FirebaseService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<PageTitle>Aura Wellness</PageTitle>
+
+<div class="page-layout-wrapper">
+    <!-- Orbes de fondo animados -->
+    <div class="glow-bg-orb orb-purple"></div>
+    <div class="glow-bg-orb orb-blue"></div>
+
+    @if (!_isInitialized)
+    {
+        <!-- Cargador de bienvenida premium inicial -->
+        <div class="welcome-loader">
+            <div class="loader-content">
+                <div class="loader-logo">
+                    <i class="fa-solid fa-heart-pulse"></i>
+                </div>
+                <h2>Aura Wellness</h2>
+                <p>Inicializando tu espacio de bienestar...</p>
+                <div class="spinner-progress">
+                    <div class="spinner-bar"></div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- La app principal cargada -->
+        @if (FirebaseService.CurrentUser == null && IsProtectedRoute())
+        {
+            <!-- Redirigir a login de forma interactiva si está en ruta protegida y no está logueado -->
+            <div class="welcome-loader">
+                <div class="loader-content">
+                    <div class="loader-logo">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <h2>Acceso Protegido</h2>
+                    <p>Redirigiendo al inicio de sesión...</p>
+                    <div class="spinner-progress">
+                        <div class="spinner-bar"></div>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Layout general con Sidebar y Contenido Principal -->
+            @if (FirebaseService.CurrentUser != null)
+            {
+                <div class="sidebar-area">
+                    <NavMenu />
+                </div>
+            }
+
+            <main class="main-content-area">
+                @Body
+            </main>
+        }
+    }
+</div>
+
+@code {
+    private bool _isInitialized = false;
+
+    protected override void OnInitialized()
+    {
+        // Escuchar cambios de autenticación para redibujar componentes
+        FirebaseService.OnAuthChanged += HandleAuthChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Task.Delay(500); // Dar espacio a que se estabilice el renderizado
+            await InitializeApplication();
+        }
+    }
+
+    private async Task InitializeApplication()
+    {
+        try
+        {
+            // Suscribirse a cambios de autenticación en Firebase
+            // (La inicialización de Firebase ya ocurrió de forma automática al cargar firebase-bridge.js)
+            await FirebaseService.SubscribeToAuthChangesAsync();
+            
+            _isInitialized = true;
+            StateHasChanged();
+            
+            // Evaluar el ruteo de seguridad
+            EvaluateRouteAccess();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error de inicialización: {ex.Message}");
+            _isInitialized = true;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleAuthChanged(UserSession? user)
+    {
+        InvokeAsync(() => {
+            StateHasChanged();
+            EvaluateRouteAccess();
+        });
+    }
+
+    private void EvaluateRouteAccess()
+    {
+        var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        
+        if (FirebaseService.CurrentUser == null && IsProtectedRoute())
+        {
+            NavigationManager.NavigateTo("login");
+        }
+        else if (FirebaseService.CurrentUser != null && relativePath == "login")
+        {
+            NavigationManager.NavigateTo("");
+        }
+    }
+
+    private bool IsProtectedRoute()
+    {
+        var relativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        return relativePath != "login";
+    }
+
+    public void Dispose()
+    {
+        FirebaseService.OnAuthChanged -= HandleAuthChanged;
+    }
+}

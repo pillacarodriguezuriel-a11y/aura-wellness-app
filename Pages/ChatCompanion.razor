@@ -1,0 +1,201 @@
+@page "/chat"
+@inject IFirebaseService FirebaseService
+@inject IGeminiService GeminiService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Aura - Tu Compañero de Bienestar</PageTitle>
+
+<div class="chat-wrapper">
+    <!-- Encabezado del Chat -->
+    <div class="chat-header">
+        <div class="chat-header-avatar">
+            <i class="fa-solid fa-heart-pulse"></i>
+        </div>
+        <div class="chat-header-info">
+            <h4>Aura</h4>
+            <span>Consejeros empático de Bienestar</span>
+        </div>
+    </div>
+
+    <!-- Caja de Mensajes -->
+    <div class="chat-messages-box" id="chat-box">
+        @foreach (var message in _messages)
+        {
+            <div class="chat-bubble @(message.Sender == "User" ? "bubble-user" : "bubble-ai")">
+                <div>@message.Text</div>
+                <span class="bubble-time">@message.Time</span>
+            </div>
+        }
+
+        @if (_isWriting)
+        {
+            <!-- Indicador de escritura animado -->
+            <div class="writing-indicator">
+                <span class="dot"></span>
+                <span class="dot"></span>
+                <span class="dot"></span>
+            </div>
+        }
+    </div>
+
+    <!-- Zona de Entrada de Texto -->
+    <div class="chat-input-container">
+        <div class="chat-input-wrapper">
+            <textarea class="chat-input-modern" 
+                      @bind="_userInput" 
+                      @bind:event="oninput"
+                      @onkeydown="HandleKeyDown"
+                      placeholder="Cuéntame sobre tu día... (ej: 'Hoy desayuné avena, caminé 30 min y tomé 2 litros de agua')" 
+                      disabled="@_isWriting"></textarea>
+            <button class="btn-send-chat" 
+                    @onclick="SendMessage" 
+                    disabled="@(string.IsNullOrWhiteSpace(_userInput) || _isWriting)">
+                <i class="fa-regular fa-paper-plane"></i>
+            </button>
+        </div>
+        <div class="text-center text-muted small mt-2" style="font-size: 0.75rem;">
+            Aura analizará tu mensaje, extraerá tus métricas y las guardará en tu diario diario de forma automática.
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<ChatMessage> _messages = new();
+    private string _userInput = string.Empty;
+    private bool _isWriting = false;
+
+    protected override void OnInitialized()
+    {
+        var userName = FirebaseService.CurrentUser?.DisplayName ?? "compañero";
+        
+        // Mensaje inicial de Aura
+        _messages.Add(new ChatMessage
+        {
+            Sender = "Aura",
+            Text = $"¡Hola, {userName}! Soy Aura. Estoy aquí para escucharte y ayudarte en tu camino hacia un estilo de vida más saludable. Cuéntame, ¿cómo ha sido tu día hoy? Puedes hablarme de tus comidas, entrenamientos, hidratación, horas de sueño o tus niveles de estrés. ¡Aquí no hay juicios, solo motivación!",
+            Time = DateTime.Now.ToString("HH:mm")
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Hacer scroll automático al final de la caja de chat en cada renderizado
+        await ScrollChatToBottom();
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        // Enviar con Enter (sin Shift)
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await SendMessage();
+        }
+    }
+
+    private async Task SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(_userInput) || _isWriting) return;
+
+        var textToSend = _userInput.Trim();
+        _userInput = string.Empty;
+
+        // 1. Agregar mensaje del usuario a la lista
+        _messages.Add(new ChatMessage
+        {
+            Sender = "User",
+            Text = textToSend,
+            Time = DateTime.Now.ToString("HH:mm")
+        });
+
+        _isWriting = true;
+        StateHasChanged();
+        await ScrollChatToBottom();
+
+        try
+        {
+            // Opcional: Obtener los últimos 3 logs anteriores para dar contexto a Gemini
+            string? logsContext = null;
+            var history = await FirebaseService.GetLogsHistoryAsync();
+            if (history != null && history.Count > 0)
+            {
+                // Resumir el historial de forma muy compacta para pasarlo como contexto
+                var contextLines = new List<string>();
+                for (int i = 0; i < Math.Min(3, history.Count); i++)
+                {
+                    var h = history[i];
+                    contextLines.Add($"Día {h.Date}: Dieta Cal={h.Diet.Summary.TotalCalories}, Entren={h.Exercise.Summary.TotalDuration} min, Sueño={h.Sleep.Hours}h, Estrés={h.Stress.Level}");
+                }
+                logsContext = string.Join(" | ", contextLines);
+            }
+
+            // 2. Enviar a Gemini para procesar métricas y generar reflexión empática
+            var dailyLog = await GeminiService.ProcessDailyLogAsync(textToSend, logsContext);
+
+            if (dailyLog != null)
+            {
+                // 3. Guardar automáticamente el log estructurado en Firebase Firestore
+                var todayDateStr = DateTime.Today.ToString("yyyy-MM-dd");
+                var saveSuccess = await FirebaseService.SaveDailyLogAsync(todayDateStr, dailyLog);
+
+                // 4. Agregar respuesta de Aura al chat
+                var responseText = dailyLog.AiReflection;
+                if (saveSuccess)
+                {
+                    responseText += "\n\n*(✨ Tus métricas de hoy se han guardado con éxito en tu Diario de Bienestar).*";
+                }
+                
+                _messages.Add(new ChatMessage
+                {
+                    Sender = "Aura",
+                    Text = responseText,
+                    Time = DateTime.Now.ToString("HH:mm")
+                });
+            }
+            else
+            {
+                // Si falla la IA
+                _messages.Add(new ChatMessage
+                {
+                    Sender = "Aura",
+                    Text = "Lo siento mucho, he tenido un pequeño inconveniente procesando tu mensaje. ¿Podrías volver a describirme tu día de otra manera? ¡Sigo aquí para escucharte!",
+                    Time = DateTime.Now.ToString("HH:mm")
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error en flujo de chat: {ex.Message}");
+            _messages.Add(new ChatMessage
+            {
+                Sender = "Aura",
+                Text = "Vaya, ha ocurrido un error al conectar con mis sistemas. ¿Revisaste si tu API Key de Gemini está bien configurada?",
+                Time = DateTime.Now.ToString("HH:mm")
+            });
+        }
+        finally
+        {
+            _isWriting = false;
+            StateHasChanged();
+            await ScrollChatToBottom();
+        }
+    }
+
+    private async Task ScrollChatToBottom()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("eval", "const el = document.getElementById('chat-box'); if (el) el.scrollTop = el.scrollHeight;");
+        }
+        catch (Exception)
+        {
+            // Ignorar errores menores de scroll durante re-renders rápidos
+        }
+    }
+
+    public class ChatMessage
+    {
+        public string Sender { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
+        public string Time { get; set; } = string.Empty;
+    }
+}

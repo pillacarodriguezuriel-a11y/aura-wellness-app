@@ -1,0 +1,255 @@
+@page "/"
+@inject IFirebaseService FirebaseService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Dashboard - Aura Wellness</PageTitle>
+
+@if (FirebaseService.CurrentUser != null)
+{
+    <div class="page-container">
+        <!-- Encabezado de Bienvenida -->
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 pb-3 border-bottom border-white-10">
+            <div>
+                <h1 class="fw-extrabold mb-1">¡Hola, @FirebaseService.CurrentUser.DisplayName!</h1>
+                <p class="text-secondary mb-0">Aura te desea un día fantástico. Aquí está tu resumen de hoy.</p>
+            </div>
+            <div class="glass-panel py-2 px-3 mt-3 mt-md-0 d-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 500;">
+                <i class="fa-regular fa-calendar text-gradient-primary"></i>
+                <span>@DateTime.Now.ToString("dd 'de' MMMM, yyyy")</span>
+            </div>
+        </div>
+
+        @if (_isLoading)
+        {
+            <!-- Cargador local -->
+            <div class="d-flex justify-content-center align-items-center" style="height: 300px;">
+                <div class="spinner-border text-gradient-primary" style="width: 3rem; height: 3rem;" role="status">
+                    <span class="visually-hidden">Cargando datos...</span>
+                </div>
+            </div>
+        }
+        else
+        {
+            <!-- Fila de Tarjetas de Métricas -->
+            <div class="row g-4 mb-5">
+                <!-- Tarjeta: Dieta / Calorías -->
+                <div class="col-12 col-md-6 col-lg-3">
+                    <MetricCard Title="Nutrición y Calorías"
+                                Value="@($"{_todayLog.Diet.Summary.TotalCalories} kcal")"
+                                Goal="@($"{_preferences.CaloriesGoal} kcal")"
+                                IconClass="fa-solid fa-cookie-bite"
+                                ColorType="diet">
+                        <div class="d-flex justify-content-between small text-secondary">
+                            <span><i class="fa-solid fa-circle-check text-success"></i> Saludables: @_todayLog.Diet.Summary.HealthyCount</span>
+                            <span><i class="fa-solid fa-circle-exclamation text-warning"></i> Cheat Meals: @_todayLog.Diet.Summary.CheatCount</span>
+                        </div>
+                    </MetricCard>
+                </div>
+
+                <!-- Tarjeta: Deporte / Ejercicio -->
+                <div class="col-12 col-md-6 col-lg-3">
+                    <MetricCard Title="Entrenamiento"
+                                Value="@($"{_todayLog.Exercise.Summary.TotalDuration} min")"
+                                Goal="@($"{_preferences.SleepGoalHours} horas (ejercicio)")"
+                                IconClass="fa-solid fa-dumbbell"
+                                ColorType="workout">
+                        <span class="small text-secondary">
+                            Sesiones de hoy: @_todayLog.Exercise.Summary.SessionsCount
+                        </span>
+                    </MetricCard>
+                </div>
+
+                <!-- Tarjeta: Hidratación / Agua (Interactiva) -->
+                <div class="col-12 col-md-6 col-lg-3">
+                    <MetricCard Title="Hidratación (Agua)"
+                                Value="@($"{_todayLog.Hydration.TotalMl} ml")"
+                                Goal="@($"{_preferences.WaterGoalMl} ml")"
+                                IconClass="fa-solid fa-droplet"
+                                ColorType="water">
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-glass btn-sm flex-grow-1" @onclick="() => QuickAddWater(250)">
+                                <i class="fa-solid fa-plus small"></i> 250ml
+                            </button>
+                            <button class="btn btn-glass btn-sm flex-grow-1" @onclick="() => QuickAddWater(500)">
+                                <i class="fa-solid fa-plus small"></i> 500ml
+                            </button>
+                        </div>
+                    </MetricCard>
+                </div>
+
+                <!-- Tarjeta: Sueño -->
+                <div class="col-12 col-md-6 col-lg-3">
+                    <MetricCard Title="Horas de Sueño"
+                                Value="@($"{_todayLog.Sleep.Hours} hrs")"
+                                Goal="@($"{_preferences.SleepGoalHours} hrs")"
+                                IconClass="fa-solid fa-moon"
+                                ColorType="sleep">
+                        <span class="small text-secondary">
+                            Calidad: @MapSleepQuality(_todayLog.Sleep.Quality)
+                        </span>
+                    </MetricCard>
+                </div>
+            </div>
+
+            <!-- Fila Inferior: Reflexión del Día y Onboarding rápido -->
+            <div class="row g-4">
+                <!-- Columna: Mensaje/Reflexión de Aura (IA) -->
+                <div class="col-12 col-lg-8">
+                    <div class="glass-panel h-100" style="padding: 2rem;">
+                        <h4 class="mb-3 text-gradient-primary d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-brain"></i> Reflexión de Aura de Hoy
+                        </h4>
+                        
+                        @if (!string.IsNullOrEmpty(_todayLog.AiReflection))
+                        {
+                            <p class="lead mb-0" style="font-size: 1.1rem; line-height: 1.6; font-style: italic;">
+                                "@_todayLog.AiReflection"
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="text-center py-4">
+                                <p class="text-secondary mb-3">Aún no has conversado con Aura hoy para obtener tu reflexión diaria personalizada.</p>
+                                <button class="btn-premium btn-sm" @onclick="NavigateToChat">
+                                    <i class="fa-solid fa-comments"></i> Conversar con Aura
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Columna: Estado de Estrés / Motivación rápida -->
+                <div class="col-12 col-lg-4">
+                    <div class="glass-panel h-100 d-flex flex-column justify-content-between" style="padding: 2rem;">
+                        <div>
+                            <h4 class="mb-3 text-gradient-accent d-flex align-items-center gap-2">
+                                <i class="fa-solid fa-face-smile"></i> Nivel de Estrés
+                            </h4>
+                            <div class="d-flex align-items-center gap-3 mb-3">
+                                <div class="fs-1 fw-extrabold text-warning">
+                                    @(_todayLog.Stress.Level.HasValue ? _todayLog.Stress.Level.Value.ToString() : "—")
+                                </div>
+                                <div class="small text-secondary">
+                                    @if (_todayLog.Stress.Level.HasValue)
+                                    {
+                                        <p class="mb-0 fw-bold">@MapStressLevel(_todayLog.Stress.Level.Value)</p>
+                                        <p class="mb-0">@_todayLog.Stress.Notes</p>
+                                    }
+                                    else
+                                    {
+                                        <p class="mb-0">No se ha registrado nivel de estrés hoy.</p>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="pt-3 border-top border-white-10 text-center text-md-start">
+                            <span class="text-secondary small d-block mb-2">¿Quieres actualizar tu diario completo?</span>
+                            <button class="btn-accent btn-sm w-100" @onclick="NavigateToChat">
+                                <i class="fa-solid fa-keyboard"></i> Actualizar Diario con IA
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private DailyLog _todayLog = new();
+    private UserPreferences _preferences = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (FirebaseService.CurrentUser == null)
+            {
+                NavigationManager.NavigateTo("login");
+                return;
+            }
+
+            await LoadDashboardData();
+        }
+    }
+
+    private async Task LoadDashboardData()
+    {
+        _isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var todayStr = DateTime.Today.ToString("yyyy-MM-dd");
+            
+            // 1. Cargar Preferencias / Metas de Firestore
+            var prefs = await FirebaseService.GetUserPreferencesAsync();
+            if (prefs != null)
+            {
+                _preferences = prefs;
+            }
+
+            // 2. Cargar Log de Hoy de Firestore
+            var log = await FirebaseService.GetDailyLogAsync(todayStr);
+            if (log != null)
+            {
+                _todayLog = log;
+            }
+            else
+            {
+                // Si no existe, inicializamos el objeto en ceros para evitar excepciones
+                _todayLog = new DailyLog
+                {
+                    Date = todayStr,
+                    UserId = FirebaseService.CurrentUser?.Uid ?? ""
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al cargar Dashboard: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task QuickAddWater(int ml)
+    {
+        _todayLog.Hydration.TotalMl += ml;
+        
+        // Guardar reactivamente en Firebase Firestore
+        var todayStr = DateTime.Today.ToString("yyyy-MM-dd");
+        await FirebaseService.SaveDailyLogAsync(todayStr, _todayLog);
+        
+        StateHasChanged();
+    }
+
+    private void NavigateToChat()
+    {
+        NavigationManager.NavigateTo("chat");
+    }
+
+    private string MapSleepQuality(string quality)
+    {
+        switch (quality?.ToLower())
+        {
+            case "poor": return "Mala 😕";
+            case "fair": return "Aceptable 😐";
+            case "good": return "Buena 🙂";
+            case "excellent": return "Excelente! 🤩";
+            default: return "No registrado";
+        }
+    }
+
+    private string MapStressLevel(int level)
+    {
+        if (level <= 3) return "Tranquilo 😌 (Bajo)";
+        if (level <= 6) return "Moderado 😐 (Medio)";
+        return "Estresado 😰 (Alto)";
+    }
+}

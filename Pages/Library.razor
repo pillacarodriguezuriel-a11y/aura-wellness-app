@@ -1,0 +1,269 @@
+@page "/library"
+@inject IFirebaseService FirebaseService
+@inject IGeminiService GeminiService
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
+<PageTitle>Biblioteca de Bienestar - Aura Wellness</PageTitle>
+
+<div class="page-container">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 pb-3 border-bottom border-white-10">
+        <div>
+            <h1 class="fw-extrabold mb-1">Biblioteca de Bienestar</h1>
+            <p class="text-secondary mb-0">Explora guías rápidas y recibe consejos de salud generados a tu medida.</p>
+        </div>
+        
+        <!-- Botón interactivo de tip de IA -->
+        <button class="btn-premium btn-sm mt-3 mt-md-0" @onclick="GeneratePersonalizedTip" disabled="@_isGenerating">
+            @if (_isGenerating)
+            {
+                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                <span>Generando consejo...</span>
+            }
+            else
+            {
+                <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Consejo IA del Día</span>
+            }
+        </button>
+    </div>
+
+    <!-- Banner de Tip de IA Personalizado (Si se ha generado) -->
+    @if (!string.IsNullOrEmpty(_personalizedTip))
+    {
+        <div class="glass-panel mb-5 p-4 text-start position-relative overflow-hidden" 
+             style="border-radius: 20px; border: 1px solid rgba(127, 0, 255, 0.25); background: linear-gradient(135deg, rgba(20, 24, 45, 0.8) 0%, rgba(38, 15, 60, 0.4) 100%);">
+            <!-- Efecto de destello en el fondo -->
+            <div class="glow-bg-orb orb-purple" style="width: 150px; height: 150px; top: -50px; right: -50px; opacity: 0.4;"></div>
+            
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <h5 class="text-gradient-primary fw-bold mb-0">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Aura aconseja especialmente para ti:
+                </h5>
+                <button class="btn-close text-white border-0 bg-transparent p-0 small" @onclick="() => _personalizedTip = string.Empty" title="Cerrar">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="lead mb-0" style="font-size: 1.05rem; line-height: 1.6; font-style: italic;">
+                "@_personalizedTip"
+            </p>
+        </div>
+    }
+
+    <!-- Selector de Categorías (Tabs Horizontales) -->
+    <div class="d-flex gap-2 overflow-x-auto pb-3 mb-4 scrollbar-hidden">
+        <button class="btn @(string.IsNullOrEmpty(_selectedCategory) ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory(""))'>
+            Todos
+        </button>
+        <button class="btn @(_selectedCategory == "sueño" ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory("sueño"))'>
+            <i class="fa-solid fa-moon me-1"></i> Sueño
+        </button>
+        <button class="btn @(_selectedCategory == "nutrición" ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory("nutrición"))'>
+            <i class="fa-solid fa-apple-whole me-1"></i> Nutrición
+        </button>
+        <button class="btn @(_selectedCategory == "ejercicio" ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory("ejercicio"))'>
+            <i class="fa-solid fa-dumbbell me-1"></i> Ejercicio
+        </button>
+        <button class="btn @(_selectedCategory == "hidratación" ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory("hidratación"))'>
+            <i class="fa-solid fa-droplet me-1"></i> Hidratación
+        </button>
+        <button class="btn @(_selectedCategory == "estrés" ? "btn-accent" : "btn-glass") btn-sm px-4" 
+                @onclick='@(() => FilterCategory("estrés"))'>
+            <i class="fa-solid fa-face-smile me-1"></i> Estrés
+        </button>
+    </div>
+
+    <!-- Lista de Tips en Grid -->
+    <div class="row g-4">
+        @foreach (var tip in _filteredTips)
+        {
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="glass-panel h-100 d-flex flex-column justify-content-between p-4" style="border-radius: 20px;">
+                    <div>
+                        <!-- Categoría y Dificultad -->
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="badge bg-dark text-secondary small border border-white-10 text-uppercase py-1 px-2" style="font-size: 0.7rem; letter-spacing: 0.05em;">
+                                <i class="@GetCategoryIcon(tip.Category) me-1"></i> @tip.Category
+                            </span>
+                            <span class="text-muted small" style="font-size: 0.75rem;">
+                                <i class="fa-regular fa-clock"></i> @tip.TimeToReadMinutes min leec.
+                            </span>
+                        </div>
+
+                        <!-- Título del tip -->
+                        <h4 class="fw-bold mb-3" style="font-size: 1.2rem; line-height: 1.3;">@tip.Title</h4>
+                        
+                        <!-- Contenido -->
+                        <p class="text-secondary small mb-0" style="line-height: 1.5;">
+                            @tip.Content
+                        </p>
+                    </div>
+
+                    <!-- Pie de la Tarjeta -->
+                    <div class="mt-4 pt-3 border-top border-white-10 d-flex justify-content-between align-items-center">
+                        <span class="text-muted small" style="font-size: 0.75rem;">
+                            Dificultad: <strong class="text-gradient-accent">@tip.Difficulty</strong>
+                        </span>
+                        <i class="fa-regular fa-bookmark text-muted cursor-pointer hover-text-primary" style="cursor: pointer;"></i>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private string _selectedCategory = string.Empty;
+    private List<Tip> _allTips = new();
+    private List<Tip> _filteredTips = new();
+
+    private string _personalizedTip = string.Empty;
+    private bool _isGenerating = false;
+
+    protected override void OnInitialized()
+    {
+        LoadStaticTips();
+        _filteredTips = _allTips;
+    }
+
+    private void LoadStaticTips()
+    {
+        _allTips = new List<Tip>
+        {
+            new Tip {
+                Title = "La regla del 10-3-2-1-0 para dormir",
+                Content = "10 horas antes de dormir: no más cafeína. 3 horas antes: no más comidas pesadas ni alcohol. 2 horas antes: no más trabajo. 1 hora antes: no más pantallas. 0: las veces que debes posponer la alarma.",
+                Category = "sueño",
+                Difficulty = "Intermedio",
+                TimeToReadMinutes = 2
+            },
+            new Tip {
+                Title = "Agua a primera hora de la mañana",
+                Content = "Beber un vaso de agua templada al despertar reactiva tus órganos, hidrata las células deshidratadas durante el sueño profundo y acelera tu metabolismo basal en un 24%.",
+                Category = "hidratación",
+                Difficulty = "Principiante",
+                TimeToReadMinutes = 1
+            },
+            new Tip {
+                Title = "Entrenamiento de fuerza y longevidad",
+                Content = "Hacer 2 sesiones semanales de fuerza no solo quema calorías en reposo, sino que fortalece la densidad ósea y protege las articulaciones contra el desgaste del envejecimiento diario.",
+                Category = "ejercicio",
+                Difficulty = "Principiante",
+                TimeToReadMinutes = 2
+            },
+            new Tip {
+                Title = "La técnica Pomodoro para combatir el estrés",
+                Content = "Trabaja 25 minutos enfocadamente y descansa 5. Cada 4 ciclos, toma un descanso largo de 15 minutos. Esto reduce la fatiga mental y mantiene los picos de cortisol controlados.",
+                Category = "estrés",
+                Difficulty = "Principiante",
+                TimeToReadMinutes = 2
+            },
+            new Tip {
+                Title = "El poder saciante de la proteína limpia",
+                Content = "Prioriza pechuga, huevo, tofu o legumbres en tus platos. La proteína requiere más gasto energético para digerirse y reduce de forma significativa los antojos de dulce nocturnos.",
+                Category = "nutrición",
+                Difficulty = "Principiante",
+                TimeToReadMinutes = 2
+            },
+            new Tip {
+                Title = "Higiene postural en el teletrabajo",
+                Content = "Por cada hora sentado, párate y camina 2 minutos. Haz estiramientos de cuello y rotaciones de hombros hacia atrás para liberar la tensión acumulada que genera estrés físico.",
+                Category = "estrés",
+                Difficulty = "Principiante",
+                TimeToReadMinutes = 1
+            },
+            new Tip {
+                Title = "La regla del 80/20 en alimentación",
+                Content = "El 80% de tus comidas deben estar enfocadas en alimentos densos en nutrientes y enteros. El 20% restante date un antojo consciente. La flexibilidad mental es la clave para la consistencia.",
+                Category = "nutrición",
+                Difficulty = "Intermedio",
+                TimeToReadMinutes = 3
+            },
+            new Tip {
+                Title = "Entrenamiento en intervalos HIIT",
+                Content = "Si dispones de poco tiempo, 15 minutos de intervalos de alta intensidad queman el mismo glucógeno y estimulan el consumo de oxígeno post-entrenamiento que 45 minutos de cardio suave.",
+                Category = "ejercicio",
+                Difficulty = "Avanzado",
+                TimeToReadMinutes = 3
+            }
+        };
+    }
+
+    private void FilterCategory(string category)
+    {
+        _selectedCategory = category;
+        if (string.IsNullOrEmpty(category))
+        {
+            _filteredTips = _allTips;
+        }
+        else
+        {
+            _filteredTips = _allTips.Where(t => t.Category == category).ToList();
+        }
+    }
+
+    private async Task GeneratePersonalizedTip()
+    {
+        if (_isGenerating) return;
+        _isGenerating = true;
+        _personalizedTip = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            // Obtener el historial reciente del usuario para dárselo a Gemini
+            var history = await FirebaseService.GetLogsHistoryAsync();
+            var historySummary = "Sin historial previo.";
+            
+            if (history != null && history.Count > 0)
+            {
+                var compactList = new List<string>();
+                for (int i = 0; i < Math.Min(3, history.Count); i++)
+                {
+                    var h = history[i];
+                    compactList.Add($"Día {h.Date}: Dieta Cal={h.Diet.Summary.TotalCalories}, Entren={h.Exercise.Summary.TotalDuration} min, Sueño={h.Sleep.Hours}h, Estrés={h.Stress.Level}");
+                }
+                historySummary = string.Join(" | ", compactList);
+            }
+
+            // Llamar a Gemini API a través de nuestro servicio global
+            var text = await GeminiService.GeneratePersonalizedTipAsync(historySummary);
+
+            if (!string.IsNullOrEmpty(text))
+            {
+                _personalizedTip = text;
+            }
+            else
+            {
+                _personalizedTip = "¡Mantén el foco en tus metas hoy! Cada pequeño paso te acerca más a tu mejor versión.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error al generar tip: {ex.Message}");
+            _personalizedTip = "Recuerda dar un paseo corto hoy y tomar un vaso de agua. ¡Tu cuerpo te lo agradecerá!";
+        }
+        finally
+        {
+            _isGenerating = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetCategoryIcon(string category)
+    {
+        switch (category?.ToLower())
+        {
+            case "sueño": return "fa-solid fa-moon text-purple";
+            case "hidratación": return "fa-solid fa-droplet text-info";
+            case "ejercicio": return "fa-solid fa-dumbbell text-success";
+            case "nutrición": return "fa-solid fa-apple-whole text-warning";
+            case "estrés": return "fa-solid fa-face-smile text-primary";
+            default: return "fa-solid fa-bookmark text-muted";
+        }
+    }
+}

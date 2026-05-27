@@ -1,0 +1,42 @@
+<div class="metric-card glass-panel metric-@ColorType">
+    <div class="d-flex justify-content-between align-items-start">
+        <div>
+            <p class="text-secondary small mb-1">@Title</p>
+            <h3 class="fw-bold mb-0">@Value</h3>
+            @if (!string.IsNullOrEmpty(Goal))
+            {
+                <span class="text-muted small">Meta: @Goal</span>
+            }
+        </div>
+        <div class="metric-icon-box">
+            <i class="@IconClass"></i>
+        </div>
+    </div>
+    
+    @if (ChildContent != null)
+    {
+        <div class="mt-3 pt-3 border-top border-white-10">
+            @ChildContent
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Goal { get; set; } = string.Empty;
+
+    [Parameter]
+    public string IconClass { get; set; } = string.Empty;
+
+    [Parameter]
+    public string ColorType { get; set; } = "diet"; // diet, sleep, water, workout, stress
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}
